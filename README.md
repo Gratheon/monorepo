@@ -39,7 +39,7 @@ Host ports published by the `docker-compose.dev.yml` of each repo.
 ### Storage - 5xxx
 | Service | Port | Notes |
 |---|---|---|
-| postgres (`dev-env/`) | 5433 | user/password `test`/`test`, databases created by `dev-env/postgres-init` |
+| postgres (`dev-env/`) | 5433 | user/password `test`/`test`, databases created idempotently by `dev-env/ensure-databases.sh` on every `just start-storage` |
 | redis (`dev-env/`) | 6383 | password `pass` |
 | minio (image-splitter) | 19000 | S3 API; console on 9001 only in image-splitter `docker-compose.test.yml` |
 

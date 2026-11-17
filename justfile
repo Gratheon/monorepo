@@ -27,9 +27,10 @@ stop:
 init-configs:
     ./dev-env/init-configs.sh
 
-# postgres + redis
+# postgres + redis, then the service databases (idempotent)
 start-storage:
     docker compose -f dev-env/docker-compose.yml up -d --wait
+    ./dev-env/ensure-databases.sh
 
 # graphql-router bind-mounts the repo over /app, so node_modules must exist on the host.
 # schema-registry, then graphql-router
