@@ -13,7 +13,6 @@ services:
       - 5433:5432
     volumes:
       - gratheon-postgres:/var/lib/postgresql
-      - ./postgres-init:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ['CMD-SHELL', 'pg_isready -U test -d postgres']
       interval: 3s

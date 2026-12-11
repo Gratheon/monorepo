@@ -39,7 +39,7 @@ Host ports published by the `docker-compose.dev.yml` of each repo.
 ### Storage - 5xxx
 | Service | Port | Notes |
 |---|---|---|
-| postgres (`dev-env/`) | 5433 | user/password `test`/`test`, databases created by `dev-env/postgres-init` |
+| postgres (`dev-env/`) | 5433 | user/password `test`/`test`, databases created idempotently by `dev-env/ensure-databases.sh` on every `just start-storage` |
 | redis (`dev-env/`) | 6383 | password `pass` |
 | minio (image-splitter) | 19000 | S3 API; console on 9001 only in image-splitter `docker-compose.test.yml` |
 
@@ -90,23 +90,59 @@ Known overlaps: `rate-limiter` publishes 6380-6382, clickstack ClickHouse (9001)
 
 ## Running locally
 
-Requirements: Docker, [just](https://github.com/casey/just), nvm (Node 24 for most repos, web-app needs Node 26 from its `.nvmrc`).
+Requirements: Docker, [just](https://github.com/casey/just), nvm (Node 24 for most repos, web-app needs Node 26 from its `.nvmrc`), mise + fnox (see below).
 
-```sh
-make start-storage   # postgres + redis from dev-env/
-make start-router    # schema-registry, then graphql-router
-make start-be        # swarm-api (with migrations), image-splitter, user-cycle
-make start-fe        # web-app on http://localhost:8080
+### Secrets: mise + fnox
+
+Some repos (currently swarm-api) keep dev config in a committed `fnox.toml` and pass it to the service as env vars.
+Secrets in it are encrypted with [age](https://github.com/FiloSottile/age), so you need the team age key to decrypt them.
+
+One-time setup on a new machine:
+
+1. Install [mise](https://mise.jdx.dev/getting-started.html) (tool version manager, installs `fnox` and `age` for you):
+```bash
+brew install mise                      # macOS
+# or: curl https://mise.run | sh       # Linux / macOS without Homebrew (installs to ~/.local/bin/mise)
 ```
 
-or everything at once with `make start`. Stop with `make stop`.
+2. Activate mise in your shell so installed tools land in `PATH`, then restart the terminal:
+```bash
+echo 'eval "$(mise activate zsh)"' >> ~/.zshrc     # zsh (macOS default)
+# echo 'eval "$(mise activate bash)"' >> ~/.bashrc # bash
+mise --version
+```
 
-Local config files are gitignored in each repo and must be created once:
+3. Install fnox + age and set up the team key:
+```bash
+mise use -g fnox age
+mkdir -p ~/.config/fnox
+# copy the team age private key into ~/.config/fnox/age.txt (or export FNOX_AGE_KEY=AGE-SECRET-KEY-...)
+chmod 600 ~/.config/fnox/age.txt
+cd ../swarm-api && fnox check
+```
+
+To add a team member: add their age public key to `recipients` in the repo's `fnox.toml` and run `fnox reencrypt` there.
+
+```sh
+just start           # everything below, web-app runs in the foreground
+just stop            # stops web-app and all containers (volumes are kept)
+```
+
+or step by step (`just` lists all recipes):
+
+```sh
+just start-storage   # postgres + redis from dev-env/
+just start-router    # schema-registry, then graphql-router
+just start-be        # swarm-api (with migrations), image-splitter, user-cycle
+just start-fe        # web-app on http://localhost:8080
+```
+
+Local config files are gitignored in each repo and must be created once with `just init-configs` (`dev-env/init-configs.sh`, existing files are kept):
 
 | Repo | File | Based on |
 |---|---|---|
-| schema-registry | `docker-compose.gratheon.yml` | git history; points to the shared postgres/redis |
-| swarm-api | `config/config.dev.json` | `config/config.example.json` + JWT key |
+| schema-registry | `docker-compose.gratheon.yml` | `dev-env/schema-registry/docker-compose.gratheon.yml`; points to the shared postgres/redis |
+| swarm-api | `config/config.dev.json` | `config/config.example.json` + JWT key (user-cycle dev `JWT_KEY`, or `JWT_KEY` env) |
 | image-splitter | `src/config/config.dev.ts` | `config.default.ts`, postgres ssl disabled |
 | user-cycle | `src/config/config.dev.ts` | `config.default.ts`, postgres ssl disabled |
 
@@ -118,9 +154,15 @@ Browser tests that go through the whole stack (web-app -> router -> services) li
 They expect the stack above to be running and use a unique email per run, so they can be repeated against the same database.
 
 ```sh
-make e2e-install   # once: npm deps + chromium
-make e2e           # headless
-make e2e-ui        # Playwright UI mode
+just e2e-install   # once: npm deps + chromium
+just e2e           # headless
+just e2e-ui        # Playwright UI mode
 ```
 
 `E2E_BASE_URL` overrides the target (default `http://localhost:8080`). New tests can be recorded with `cd e2e && npm run codegen`.
+
+### CI
+
+`.github/workflows/e2e.yml` runs the same setup on GitHub Actions: checks out the sibling repos next to `monorepo/`, runs `just init-configs`, starts the stack, serves web-app with vite and runs `just e2e` (`github` + html reporters, report uploaded as artifact on failure).
+It runs nightly, on pushes/PRs to this repo and manually; manual runs accept a ref per service repo to test a feature branch.
+Service repos can trigger it with a `repository_dispatch` event of type `service-updated` and payload `{"repo": "swarm-api", "ref": "<branch or sha>"}`.
