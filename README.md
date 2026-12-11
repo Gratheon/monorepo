@@ -90,7 +90,38 @@ Known overlaps: `rate-limiter` publishes 6380-6382, clickstack ClickHouse (9001)
 
 ## Running locally
 
-Requirements: Docker, [just](https://github.com/casey/just), nvm (Node 24 for most repos, web-app needs Node 26 from its `.nvmrc`).
+Requirements: Docker, [just](https://github.com/casey/just), nvm (Node 24 for most repos, web-app needs Node 26 from its `.nvmrc`), mise + fnox (see below).
+
+### Secrets: mise + fnox
+
+Some repos (currently swarm-api) keep dev config in a committed `fnox.toml` and pass it to the service as env vars.
+Secrets in it are encrypted with [age](https://github.com/FiloSottile/age), so you need the team age key to decrypt them.
+
+One-time setup on a new machine:
+
+1. Install [mise](https://mise.jdx.dev/getting-started.html) (tool version manager, installs `fnox` and `age` for you):
+```bash
+brew install mise                      # macOS
+# or: curl https://mise.run | sh       # Linux / macOS without Homebrew (installs to ~/.local/bin/mise)
+```
+
+2. Activate mise in your shell so installed tools land in `PATH`, then restart the terminal:
+```bash
+echo 'eval "$(mise activate zsh)"' >> ~/.zshrc     # zsh (macOS default)
+# echo 'eval "$(mise activate bash)"' >> ~/.bashrc # bash
+mise --version
+```
+
+3. Install fnox + age and set up the team key:
+```bash
+mise use -g fnox age
+mkdir -p ~/.config/fnox
+# copy the team age private key into ~/.config/fnox/age.txt (or export FNOX_AGE_KEY=AGE-SECRET-KEY-...)
+chmod 600 ~/.config/fnox/age.txt
+cd ../swarm-api && fnox check
+```
+
+To add a team member: add their age public key to `recipients` in the repo's `fnox.toml` and run `fnox reencrypt` there.
 
 ```sh
 just start           # everything below, web-app runs in the foreground
