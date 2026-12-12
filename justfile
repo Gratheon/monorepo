@@ -46,7 +46,7 @@ start-router:
 # swarm-api registers before it starts listening, so wait for its port before the others.
 # swarm-api (with migrations), image-splitter, user-cycle
 start-be:
-    cd ../swarm-api && docker compose -f docker-compose.dev.yml run --rm -e DSN="$(jq -r .db_dsn_migrate config/config.dev.json)" swarm-api sh -c 'go install github.com/pressly/goose/v3/cmd/goose@latest && $(go env GOPATH)/bin/goose -dir migrations postgres "$DSN" up'
+    cd ../swarm-api && docker compose -f docker-compose.dev.yml run --build --rm -e DSN="$(jq -r .db_dsn_migrate config/config.dev.json)" swarm-api sh -c 'go install github.com/pressly/goose/v3/cmd/goose@v3.30.2 && $(go env GOPATH)/bin/goose -dir migrations postgres "$DSN" up'
     cd ../swarm-api && docker compose -f docker-compose.dev.yml up -d --build
     just _wait-http http://localhost:8100/
     cd ../image-splitter && docker compose -f docker-compose.dev.yml up -d --build
